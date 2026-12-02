@@ -4,7 +4,7 @@ Simulación educativa en 2.5D (isométrica) de tres ataques de red: DDoS, ARP sp
 
 ## Stack y comandos
 
-- Vite + PixiJS v8, JavaScript vanilla (ES modules), sin framework ni TypeScript.
+- Vite + PixiJS v8, JavaScript vanilla (ES modules). Excepción: la diapositiva «Equipo» monta con React un componente shadcn en `src/components/ui/` (TSX, Tailwind v4 sin preflight en `src/tailwind.css`; los tokens de shadcn apuntan a la paleta de `style.css`).
 - Gestor de paquetes: **pnpm** (`pnpm-lock.yaml`). No uses npm ni yarn: crearían otro lockfile.
 - `pnpm app` (instala, levanta y abre el navegador) · `pnpm dev` · `pnpm build` · `pnpm preview`.
 - No hay tests ni linter. `pnpm build` es la verificación mínima de sintaxis; lo demás se verifica viendo la simulación.
@@ -15,7 +15,7 @@ Simulación educativa en 2.5D (isométrica) de tres ataques de red: DDoS, ARP sp
 - `src/main.js` carga una escena: destruye la anterior, crea un `Director` **nuevo por corrida**, arma las capas y llama a `scene.create(ctx)`. El flujo es: Iniciar → `attack()` → botón «Ver cómo se defiende» → `defense()` → «Repetir».
 - `src/ui.js` es todo lo HTML: pasos, narración, botones y widgets (`gauge`, `meter`, `table`). Los widgets se apilan arriba a la derecha del canvas.
 - `src/logs.js` es la ventana flotante «Mostrar logs» (pestañas Wireshark y Consola). Se vacía en cada `load()`; guarda las últimas 400 filas/líneas.
-- `SCENES = [intro, ddos, arp, dhcp, outro]`. Introducción y Conclusiones son **diapositivas** (`kind: 'slide'`): HTML arriba (`#slide`) e isla 2.5D animada debajo; ocultan narración, Pausa, Reiniciar y logs. Una tarjeta con `data-go="<id>"` abre esa escena.
+- `SCENES = [team, intro, ddos, arp, dhcp, outro]`. Equipo, Introducción y Conclusiones son **diapositivas** (`kind: 'slide'`): HTML arriba (`#slide`) e isla 2.5D animada debajo; ocultan narración, Pausa, Reiniciar y logs. Una tarjeta con `data-go="<id>"` abre esa escena.
 - `src/engine/` es el motor: `iso.js` (proyección), `art.js` (dibujo de equipos e íconos), `fx.js` (efectos), `director.js` (reloj).
 - `src/scenes/*.js` son los guiones; `common.js` reúne ayudas compartidas (`label`, `term`, `say`, `wire`, `via`, `rev`, `floatBadge`, `pill`, `Pool`, `captchaCard`, `ghost`).
 
@@ -34,7 +34,7 @@ export default {
 
 - `ctx` = `{ d, fx, ui, log, ground, world, labels, fxLayer, zoom, focus, unfocus }`.
 - `log.pkt(origen, destino, macOrigen, protocolo, info, clase)` agrega una fila de Wireshark (clases: `tcp syn http arp dhcp tls bad`; por defecto el protocolo en minúsculas). `log.cli(texto, clase)` agrega líneas a la consola (`\n` separa líneas; clases: `cmd ok warn bad note`). El tiempo sale del director.
-- Diapositiva: `{ id, kind: 'slide', title, icon, color, tag, bounds, html, create(ctx) { return {}; } }`. Sus animaciones en bucle usan `d.loop` / `d.every`.
+- Diapositiva: `{ id, kind: 'slide', title, icon, color, tag, bounds, html, create(ctx) { return {}; } }`. Si `create` devuelve `dispose`, `load()` lo llama antes de cambiar de escena (así se desmonta React). Sus animaciones en bucle usan `d.loop` / `d.every`.
 - Cada `ui.step(i)` del guion debe corresponder al índice de `attackSteps` / `defenseSteps`, y se llama **con `await`**: en modo paso a paso (el predeterminado) `ui.step(i>0)` espera la barra espaciadora o el botón «Siguiente paso» (`ui.gate` en `main.js`). Sin `await` el guion no se detiene.
 - Para agregar una escena: crea el archivo, impórtalo en `SCENES` de `main.js` y, si necesitas otro ícono en la barra lateral, agrégalo a `ICONS`.
 

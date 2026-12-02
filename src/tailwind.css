@@ -1,0 +1,42 @@
+/* Tailwind solo para los componentes React (src/components). Sin preflight: no debe tocar style.css. */
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+@source './components';
+
+/* Tokens de shadcn con la paleta de la presentación. `static` los emite aunque solo se usen en var(). */
+@theme static {
+  --color-background: var(--bg);
+  --color-foreground: var(--ink);
+  --color-card: #f8f9fc;
+  --color-card-foreground: var(--ink);
+  --color-muted: #dfe4ee;
+  --color-muted-foreground: var(--muted);
+  --color-border: var(--line);
+  --color-ring: var(--ddos);
+  /* Gafetes: los 4 colores de Microsoft y morado. */
+  --color-chart-1: #f25022;
+  --color-chart-2: #7fba00;
+  --color-chart-3: #00a4ef;
+  --color-chart-4: #ffb900;
+  --color-chart-5: #7b3fe4;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* Lo mínimo del preflight, acotado al componente (en capa base para que las utilidades ganen). */
+@layer base {
+  [data-slot='team-lanyard-rail'],
+  [data-slot='team-lanyard-rail'] *,
+  [data-slot='team-lanyard-rail'] ::before,
+  [data-slot='team-lanyard-rail'] ::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+  }
+  [data-slot='team-lanyard-rail'] button {
+    background: none;
+    font: inherit;
+    color: inherit;
+  }
+}

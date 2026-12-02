@@ -370,8 +370,6 @@ button.slide-card:focus-visible { outline: 3px solid var(--c); outline-offset: 3
   font-weight: 800;
   color: var(--c);
 }
-.slide-foot { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 14px; font-size: 13.5px; color: var(--muted); }
-.slide-foot strong { color: var(--ink); font-weight: 700; }
 .slide-thanks { margin: 14px 0 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
 .slide-thanks span { color: var(--muted); font-weight: 700; }
 

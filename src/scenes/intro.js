@@ -33,10 +33,6 @@ export default {
       ${card('ddos', '01', 'DDoS', 'Saturar un servicio hasta que deje de responder', 'Disponibilidad', '#3d4fd6')}
       ${card('arp', '02', 'ARP spoofing', 'Ponernos en medio de dos equipos que hablan entre sí', 'Confidencialidad', '#b4471c')}
       ${card('dhcp', '03', 'DHCP starvation', 'Acabarnos las direcciones IP que reparte la red', 'Disponibilidad', '#0f7d67')}
-    </div>
-    <div class="slide-foot">
-      <strong>Juan Felipe Zepeda · Matías Hidalgo · Daniel Rodríguez · Mateo Flores Caballero · Pablo Ramírez</strong>
-      <span>Entorno controlado · con permiso · sin redes reales</span>
     </div>`,
 
   // Diorama: una zona por ataque, con animaciones en bucle.
