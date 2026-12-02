@@ -91,6 +91,15 @@ export function drawIcon(g, name, s, color) {
       g.ellipse(0, 0, h * 0.35, h * 0.8).stroke({ ...line, width: line.width * 0.7 });
       g.moveTo(-h * 0.8, 0).lineTo(h * 0.8, 0).stroke({ ...line, width: line.width * 0.7 });
       break;
+    case 'link':
+      g.roundRect(-h * 0.85, -h * 0.32, h * 1.0, h * 0.64, h * 0.32).stroke(line);
+      g.roundRect(-h * 0.15, -h * 0.32, h * 1.0, h * 0.64, h * 0.32).stroke(line);
+      break;
+    case 'db':
+      g.ellipse(0, -h * 0.55, h * 0.68, h * 0.24).stroke(line);
+      g.moveTo(-h * 0.68, -h * 0.55).lineTo(-h * 0.68, h * 0.55).quadraticCurveTo(0, h * 1.0, h * 0.68, h * 0.55).lineTo(h * 0.68, -h * 0.55);
+      g.moveTo(-h * 0.68, 0).quadraticCurveTo(0, h * 0.45, h * 0.68, 0).stroke(line);
+      break;
     case 'bug':
       g.ellipse(0, h * 0.12, h * 0.42, h * 0.58).fill(color);
       g.circle(0, -h * 0.5, h * 0.26).fill(color);

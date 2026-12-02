@@ -6,6 +6,14 @@ import { captchaCard, floatBadge, label, pill, say, setupIsland, term } from './
 const BOTS = [[2.6, 3.0], [4.9, 1.8], [4.3, 5.3], [6.6, 4.3], [4.1, 8.4], [6.9, 7.6]];
 const BLUE = 0x3d7bd9;
 
+// Direcciones de documentación (TEST-NET): no existen en internet.
+const SRV = '203.0.113.10';
+const CLIENT = '198.51.100.23';
+const ATTACKER = '192.0.2.66';
+const BOT_IP = ['192.0.2.11', '192.0.2.37', '192.0.2.58', '198.51.100.74', '198.51.100.91', '198.51.100.120'];
+const port = () => 49152 + Math.floor(Math.random() * 16000);
+const SYN = (sp) => `${sp} → 80 [SYN] Seq=0 Win=64240 Len=0`;
+
 const jitter = (p, r) => ({ x: p.x + (Math.random() - 0.5) * r, y: p.y + (Math.random() - 0.5) * r * 0.6 });
 const money = (v) => `$${Math.round(v).toLocaleString('en-US')}/h`;
 
@@ -17,6 +25,7 @@ export default {
   tag: 'Ataca la disponibilidad',
   intro: 'Muchos equipos mandan peticiones al mismo servidor al mismo tiempo, hasta que ya no puede atender a nadie.',
   bounds: { x0: -560, x1: 840, y0: -20, y1: 625 },
+  logs: { filter: 'tcp.port == 80', capture: 'Captura en eth0 del servidor web · 203.0.113.10', console: 'Servidor web (nginx, kernel) y borde del proveedor', mac: false },
 
   attackSteps: [
     { title: 'Tráfico normal', text: 'Un cliente legítimo pide la página (<code>GET /</code>) y el servidor responde <code>200 OK</code>. Todo funciona.' },
@@ -39,7 +48,10 @@ export default {
   ],
 
   create(ctx) {
-    const { d, fx, ui, world, labels } = ctx;
+    const { d, fx, ui, world, labels, log } = ctx;
+    // Línea del access log de nginx; la hora avanza con el reloj de la escena.
+    const access = (ip, code) =>
+      `${ip} - - [02/Dec/2026:${new Date(Date.UTC(2026, 11, 2, 20, 5) + d.time).toISOString().slice(11, 19)} +0000] "GET / HTTP/1.1" ${code} ${code === 200 ? 5120 : 197} "${ip === CLIENT ? 'Mozilla/5.0 (Windows NT 10.0)' : 'python-requests/2.31'}"`;
     setupIsland(ctx, 12, 11, [[8, 0, 12, 6]], [
       ['tree', 0.7, 0.8, 1.1], ['tree', 0.6, 5.6], ['tree', 0.6, 10.3, 1.2], ['tree', 2.2, 10.3, 0.9],
       ['bush', 7.6, 10.3], ['bush', 0.6, 2.8], ['bush', 11.3, 7.2], ['rock', 3.4, 0.5], ['rock', 9.6, 10.4], ['bush', 7.2, 0.6],
@@ -79,16 +91,32 @@ export default {
       return P(8, y, 14 + Math.random() * 34);
     };
 
+    // Lo que ve la captura del servidor cuando le llega una petición de bot.
+    function logHit(ip) {
+      const sp = port();
+      log.pkt(ip, SRV, '', 'TCP', SYN(sp), 'syn');
+      if (server.offline) {
+        log.pkt(SRV, ip, '', 'TCP', `80 → ${sp} [RST, ACK] Seq=1 Ack=1 Win=0 Len=0`, 'bad');
+        return;
+      }
+      if (server.heat > 0.6 && shots % 3 === 0) log.pkt(ip, SRV, '', 'TCP', `[TCP Retransmission] ${SYN(sp)}`, 'bad');
+      log.pkt(ip, SRV, '', 'HTTP', 'GET / HTTP/1.1');
+      if (shots % 8 === 0) log.cli(access(ip, server.heat > 0.6 ? 503 : 200), server.heat > 0.6 ? 'bad' : '');
+    }
+
     let shots = 0;
     function shoot() {
       shots++;
-      const b = bots[Math.floor(Math.random() * bots.length)];
+      const i = Math.floor(Math.random() * bots.length);
+      const b = bots[i];
+      const ip = BOT_IP[i];
       const from = b.at(48);
       if (S.mode === 'flood') {
         const tgt = S.targets[Math.floor(Math.random() * S.targets.length)];
         const to = jitter(tgt.at(30 + Math.random() * 70), 26);
         fx.packet(from, to, { color: RED, arc: 50 + Math.random() * 70, speed: 560, label: shots % 4 === 0 ? 'GET' : undefined }).then(() => {
           fx.burst(to, tgt.offline ? 0x8a8f9c : 0xff9a2e, 4, 18);
+          logHit(ip);
         });
         return;
       }
@@ -97,6 +125,20 @@ export default {
         S.blocked += 1;
         S.counter?.set(Math.min(1, S.blocked / 400), `${(S.blocked * 120).toLocaleString('es-MX')} bloqueadas`, 'firewall + límite');
         const pass = S.mode !== 'wall' && shots % 5 === 0;
+        // El borde filtra: el servidor ya no ve esas peticiones, solo queda el registro del borde.
+        if (!pass && shots % 3 === 0) {
+          log.cli(
+            S.mode === 'wall'
+              ? `edge-fw: DROP src=${ip} dst=${SRV} proto=TCP dpt=80 regla=deny-botnet`
+              : `edge: limiting requests, excess: 10.000 by zone "perip", client: ${ip} → 429`,
+            'warn',
+          );
+        }
+        if (pass && S.mode === 'captcha') log.cli(`edge: challenge fallido · client: ${ip} · no llega al servidor`, 'warn');
+        if (pass && S.mode === 'ratelimit') {
+          log.pkt(ip, SRV, '', 'HTTP', 'GET / HTTP/1.1');
+          log.pkt(SRV, ip, '', 'HTTP', 'HTTP/1.1 200 OK  (text/html)  · dentro del límite');
+        }
         if (!pass) {
           fx.burst(wp, RED, 6, 22);
           if (S.mode === 'ratelimit' && shots % 3 === 0) fx.float(wp, '429', { color: RED, size: 14, rise: 30, ms: 800 });
@@ -127,8 +169,13 @@ export default {
       user.setMood('neutral');
       const from = user.at(64);
       const to = server.at(64);
+      const sp = port();
       await fx.packet(from, to, { color: BLUE, label: 'GET /', arc: 90, speed: 340 });
+      log.pkt(CLIENT, SRV, '', 'TCP', SYN(sp), 'syn');
+      log.pkt(CLIENT, SRV, '', 'HTTP', 'GET / HTTP/1.1');
       if (outcome === 'ok') {
+        log.pkt(SRV, CLIENT, '', 'HTTP', 'HTTP/1.1 200 OK  (text/html)');
+        log.cli(access(CLIENT, 200), 'ok');
         fx.burst(to, BLUE, 6, 18);
         await fx.packet(to, from, { color: GREEN, label: '200 OK', arc: 90, speed: 340 });
         user.setScreen('ok');
@@ -138,7 +185,11 @@ export default {
       }
       fx.burst(to, RED, 10, 30);
       fx.float(to, 'cola llena', { color: RED, size: 13 });
+      log.pkt(CLIENT, SRV, '', 'TCP', `[TCP Retransmission] ${SYN(sp)}`, 'bad');
       await d.wait(700);
+      log.pkt(SRV, CLIENT, '', 'HTTP', 'HTTP/1.1 503 Service Unavailable', 'bad');
+      log.cli(access(CLIENT, 503), 'bad');
+      log.cli('! cliente legítimo rechazado', 'note');
       await fx.packet(to, from, { color: 0x9aa3b5, label: '503', arc: 90, speed: 300 });
       user.setScreen('error');
       user.setMood('sad');
@@ -185,6 +236,13 @@ export default {
         ui.step(3);
         const scan = term(ctx, hacker, ['$ nmap -p80,443 tienda.example', '80/tcp   open  http', '443/tcp  open  https', 'objetivo: 203.0.113.10'], { title: 'atacante', hold: 600 });
         await d.wait(900);
+        for (const dp of [80, 443]) {
+          const sp = port();
+          log.pkt(ATTACKER, SRV, '', 'TCP', `${sp} → ${dp} [SYN] Seq=0 Win=1024 Len=0`, 'syn');
+          log.pkt(SRV, ATTACKER, '', 'TCP', `${dp} → ${sp} [SYN, ACK] Seq=0 Ack=1 Win=65160 Len=0`, 'syn');
+          log.pkt(ATTACKER, SRV, '', 'TCP', `${sp} → ${dp} [RST] Seq=1 Win=0 Len=0`, 'syn');
+        }
+        log.cli('! escaneo de puertos desde 192.0.2.66 (nmap -sS)', 'note');
         const scanLink = fx.link(hacker.at(84), server.at(90), { color: 0xffa000, arc: 120, dash: 6, alpha: 0.95, width: 2.5 });
         await scan;
         await ctx.focus(server.at(70), 1.55, 1000);
@@ -230,6 +288,14 @@ export default {
             const s = stages.findLastIndex(([v]) => h >= v);
             if (s > stage) {
               stage = s;
+              log.cli(
+                [
+                  'kernel: TCP: request_sock_TCP: Possible SYN flooding on port 80. Sending cookies.',
+                  'nginx: [alert] 1024 worker_connections are not enough',
+                  'kernel: load average: 38.12, 21.40, 9.87 · CPU 100% · 0 MB libres',
+                ][s],
+                s === 0 ? 'warn' : 'bad',
+              );
               fx.float(server.at(server.h + 46), stages[s][1], { color: s === 0 ? 0xc99400 : s === 1 ? 0xe0701b : RED, size: 15, ms: 1500 });
             }
           },
@@ -252,6 +318,7 @@ export default {
           r.c.scale.set(0.01);
           await d.anim(450, (t) => r.c.scale.set(Math.max(0.01, t)), 'back');
           fx.float(r.at(r.h + 20), '+1 instancia', { color: BLUE, size: 14 });
+          log.cli(`autoscaler: CPU 100% > 70% durante 60 s → scale-out a ${k + 2} instancias`, 'warn');
           S.targets.push(r);
           const [b0, b1] = k === 0 ? [12, 180] : [180, 720];
           await d.anim(1300, (t) => gauge.set(0.04 + (k + t) * 0.18, money(b0 + (b1 - b0) * t), `${k + 2} instancias`), 'out');
@@ -271,6 +338,8 @@ export default {
 
         ui.step(8);
         gauge.set(1, money(9800), 'Límite de presupuesto alcanzado');
+        log.cli('autoscaler: límite de presupuesto alcanzado ($9,800/h) · no se crean más instancias', 'bad');
+        log.cli('kernel: Out of memory: Killed process 1312 (nginx) total-vm:2048000kB\nsystemd: nginx.service: Failed with result \'oom-kill\'.', 'bad');
         for (const [i, srv] of [replicas[0], server, replicas[1]].entries()) {
           const x0 = srv.c.x;
           await d.anim(500, (t) => (srv.c.x = x0 + Math.sin(t * 60) * 4 * (1 - t)), 'linear');
@@ -299,6 +368,7 @@ export default {
         fx.ripple(provider.center, { color: 0xff9a1f, rx: 260, ms: 1200 });
         const marks = bots.map((b) => fx.link(provider.center, b.at(70), { color: 0xff9a1f, arc: 0, dash: 8, alpha: 0.7, width: 2 }));
         bots.forEach((b, i) => d.wait(i * 120).then(() => fx.float(b.at(100), 'IP sospechosa', { color: 0xc46a00, size: 12, ms: 1600 })));
+        log.cli('edge: anomalía · 48 000 req/s hacia 203.0.113.10 desde 6 IPs · user-agent python-requests', 'warn');
         await say(ctx, provider, 'Tráfico anómalo: 48 000 req/s desde 6 IPs', { icon: 'warn', iconColor: 0xe58e1f, ms: 2600, dy: 4 });
         marks.forEach((m) => fx.fadeOut(m, 300));
 
@@ -314,8 +384,10 @@ export default {
         label(ctx, wall, 'Firewall', 'deny botnet', 0xb6512f, 46);
         await term(ctx, provider, ['firewall: deny 6 IPs de la botnet', 'filtro por origen + reputación', 'estado: ACTIVO'], { title: 'borde', hold: 900, dy: 0 });
         // Sin basura entrando, el servidor reinicia y se enfría.
+        log.cli(`edge-fw: regla deny-botnet ACTIVA · ${BOT_IP.join(', ')}`, 'ok');
         cpu.set('Reiniciando…', 0x5b6785);
         await d.wait(600);
+        log.cli('systemd: Started nginx.service - A high performance web server.', 'ok');
         server.setOffline(false);
         server.setHeat(0.55);
         for (const r of replicas) fx.fadeOut(r.c, 600);
@@ -328,6 +400,7 @@ export default {
 
         ui.step(2);
         S.mode = 'ratelimit';
+        log.cli('edge: limit_req zone=perip rate=10r/s · lo que excede → 429 Too Many Requests', 'ok');
         await say(ctx, provider, 'Máx. 10 req/s por IP → 429 Too Many Requests', { icon: 'bolt', iconColor: 0xe58e1f, ms: 3200, dy: 4 });
         await d.anim(1500, (t) => {
           server.setHeat(0.25 - t * 0.1);
@@ -336,6 +409,7 @@ export default {
 
         ui.step(3);
         S.mode = 'captcha';
+        log.cli('edge: modo bajo ataque · cada visitante resuelve un desafío antes de llegar al servidor', 'ok');
         const dome = new Graphics();
         const dc = server.at(40);
         dome.ellipse(dc.x, dc.y, 110, 96).fill({ color: 0x5aa0ff, alpha: 0.12 });
@@ -354,6 +428,7 @@ export default {
         await fx.pop(card);
         await d.wait(900);
         card.mark(true);
+        log.cli(`edge: challenge superado · client: ${CLIENT} · reenviado al servidor`, 'ok');
         fx.float(user.at(user.h + 60), 'Humano ✓', { color: GREEN, size: 14 });
         await d.wait(700);
         fx.fadeOut(card, 250);
@@ -362,6 +437,7 @@ export default {
 
         ui.step(4);
         gauge.set(0.04, money(14), '1 instancia · normal');
+        log.cli('autoscaler: CPU 8% → scale-in a 1 instancia\n! servicio restablecido', 'ok');
         S.rate = 10;
         server.setAlarm(d, false);
         await say(ctx, hacker, '¿¡Por qué ya no cae!?', { icon: 'cross', iconColor: RED, ms: 1800 });

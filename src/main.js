@@ -1,23 +1,31 @@
 import { Application, Container } from 'pixi.js';
 import { Director } from './engine/director.js';
 import { FX } from './engine/fx.js';
+import { logs } from './logs.js';
 import { ui } from './ui.js';
+import intro from './scenes/intro.js';
 import ddos from './scenes/ddos.js';
 import arp from './scenes/arp.js';
 import dhcp from './scenes/dhcp.js';
+import outro from './scenes/outro.js';
 
-const SCENES = [ddos, arp, dhcp];
+const SCENES = [intro, ddos, arp, dhcp, outro];
 
 const ICONS = {
   bolt: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   db: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
+  book: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+  flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
 };
 
 const viewport = document.getElementById('viewport');
 const nav = document.getElementById('attack-nav');
 const btnPause = document.getElementById('btn-pause');
 const btnRestart = document.getElementById('btn-restart');
+const slideEl = document.getElementById('slide');
+const narration = document.getElementById('narration');
+const chip = document.getElementById('phase-chip');
 
 await Promise.all(['700 16px "DM Sans"', '800 16px "DM Sans"', '500 12px "JetBrains Mono"'].map((f) => document.fonts.load(f))).catch(() => {});
 
@@ -30,6 +38,8 @@ await app.init({
   autoDensity: true,
 });
 viewport.prepend(app.canvas);
+// resizeTo solo escucha a la ventana; el viewport también cambia al ocultar la narración.
+new ResizeObserver(() => app.resize()).observe(viewport);
 
 const cam = new Container();
 app.stage.addChild(cam);
@@ -39,14 +49,16 @@ let dir = null;
 let run = null;
 
 // Encuadra los límites de la escena en el área visible (cada cuadro: barato y sigue al resize).
+// En las diapositivas el texto ocupa la parte de arriba y la isla se encuadra debajo.
 app.ticker.add(() => {
   if (!run) return;
   const { x0, y0, x1, y1 } = scene.bounds;
+  const top = slideEl.hidden ? 0 : slideEl.offsetHeight;
   const vw = app.screen.width;
-  const vh = app.screen.height;
+  const vh = app.screen.height - top;
   cam.scale.set(Math.min(vw / (x1 - x0), vh / (y1 - y0)));
   cam.pivot.set((x0 + x1) / 2, (y0 + y1) / 2);
-  cam.position.set(vw / 2, vh / 2);
+  cam.position.set(vw / 2, top + vh / 2);
 });
 
 function makeStage(bounds, d) {
@@ -83,20 +95,30 @@ function load(sc, autostart = false) {
   ui.hideCta();
 
   scene = sc;
+  const slide = sc.kind === 'slide';
   ui.setScene(sc);
-  ui.setPhase('attack');
-  ui.setSteps(sc.attackSteps);
-  ui.idle('Listo para empezar', sc.intro);
   for (const b of nav.children) b.setAttribute('aria-current', String(b.dataset.id === sc.id));
   setPaused(false);
   btnPause.disabled = true;
+  slideEl.hidden = !slide;
+  slideEl.innerHTML = slide ? sc.html : '';
+  narration.hidden = slide;
+  chip.hidden = slide;
+  btnPause.hidden = slide;
+  btnRestart.hidden = slide;
 
   dir = new Director(app.ticker);
   dir.speed = Number(new URLSearchParams(location.search).get('speed')) || 1;
+  const d = dir;
+  logs.reset(sc.logs ?? null, () => d.time);
   const st = makeStage(sc.bounds, dir);
-  const ctx = { ...st, d: dir, fx: new FX(st.fxLayer, dir), ui };
+  const ctx = { ...st, d: dir, fx: new FX(st.fxLayer, dir), ui, log: logs };
   run = { play: sc.create(ctx) };
+  if (slide) return;
 
+  ui.setPhase('attack');
+  ui.setSteps(sc.attackSteps);
+  ui.idle('Listo para empezar', sc.intro);
   if (autostart) startAttack();
   else ui.cta('▶  Iniciar simulación', startAttack);
 }
@@ -129,6 +151,11 @@ function setPaused(p) {
 
 btnPause.addEventListener('click', () => setPaused(!dir.paused));
 btnRestart.addEventListener('click', () => load(scene, true));
+// Las tarjetas de la introducción abren su simulación.
+slideEl.addEventListener('click', (e) => {
+  const id = e.target.closest('[data-go]')?.dataset.go;
+  if (id) load(SCENES.find((s) => s.id === id));
+});
 
 for (const sc of SCENES) {
   const b = document.createElement('button');

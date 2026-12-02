@@ -16,7 +16,7 @@
       <span class="brand-kicker">Simulación</span>
       <strong>Tres ataques<br />a una red</strong>
     </div>
-    <nav id="attack-nav" aria-label="Ataques"></nav>
+    <nav id="attack-nav" aria-label="Diapositivas y ataques"></nav>
     <p class="sidebar-note">Entorno controlado · con permiso · sin redes reales</p>
   </aside>
 
@@ -28,17 +28,19 @@
         <span id="scene-tag" class="tag"></span>
       </div>
       <div class="controls">
+        <button id="btn-logs" class="ctl" type="button" aria-expanded="false" aria-controls="logwin">Mostrar logs</button>
         <button id="btn-pause" class="ctl" type="button" disabled>Pausa</button>
         <button id="btn-restart" class="ctl" type="button">Reiniciar</button>
       </div>
     </header>
 
     <section id="viewport" class="viewport">
+      <div id="slide" class="slide" hidden></div>
       <div id="widgets" class="widgets"></div>
       <div id="cta" class="cta"></div>
     </section>
 
-    <footer class="narration">
+    <footer id="narration" class="narration">
       <ol id="stepper" class="stepper"></ol>
       <div class="caption">
         <span id="caption-num" class="caption-num">·</span>
@@ -49,6 +51,27 @@
       </div>
     </footer>
   </main>
+
+  <section id="logwin" class="logwin" hidden aria-label="Logs de la simulación">
+    <header id="logwin-bar" class="logwin-bar">
+      <span class="logwin-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <div class="logwin-tabs" role="tablist">
+        <button type="button" role="tab" data-tab="ws" aria-selected="true">Wireshark</button>
+        <button type="button" role="tab" data-tab="cli" aria-selected="false">Consola</button>
+      </div>
+      <span id="logwin-where" class="logwin-where"></span>
+      <button id="logwin-close" type="button" class="logwin-close" aria-label="Cerrar logs">×</button>
+    </header>
+    <div id="logwin-filter" class="logwin-filter"><span>Filtro</span><code id="logwin-filter-text"></code></div>
+    <div id="ws-wrap" class="ws-wrap">
+      <table class="ws">
+        <thead><tr><th>No.</th><th>Tiempo</th><th>Origen</th><th>Destino</th><th class="mac">MAC origen</th><th>Protocolo</th><th>Info</th></tr></thead>
+        <tbody id="ws-body"></tbody>
+      </table>
+    </div>
+    <div id="cli" class="cli" hidden></div>
+    <footer id="logwin-status" class="logwin-status"></footer>
+  </section>
 
   <script type="module" src="/src/main.js"></script>
 </body>

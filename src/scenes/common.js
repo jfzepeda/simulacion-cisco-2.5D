@@ -176,3 +176,30 @@ export function wire(ctx, gridPts, color) {
   ctx.ground.addChild(g);
   return { g, pts: drawCable(g, gridPts, color) };
 }
+
+// Fantasma = equipo inventado con una MAC falsa.
+export function ghost(mac) {
+  const c = new Container();
+  const g = new Graphics();
+  g.ellipse(0, 6, 13, 4).fill({ color: INK, alpha: 0.12 });
+  g.moveTo(-13, 0)
+    .lineTo(-13, -22)
+    .arc(0, -22, 13, Math.PI, 0)
+    .lineTo(13, 0)
+    .lineTo(8.5, -5)
+    .lineTo(4.3, 0)
+    .lineTo(0, -5)
+    .lineTo(-4.3, 0)
+    .lineTo(-8.5, -5)
+    .closePath()
+    .fill({ color: 0xa98bff, alpha: 0.9 });
+  g.circle(-4.8, -23, 3.4).fill(0xffffff);
+  g.circle(4.8, -23, 3.4).fill(0xffffff);
+  g.circle(-4, -22.5, 1.6).fill(INK);
+  g.circle(5.6, -22.5, 1.6).fill(INK);
+  const t = text(mac, { size: 9.5, color: 0x5b3fd0, weight: '700', font: MONO });
+  t.anchor.set(0.5, 0);
+  t.y = 8;
+  c.addChild(g, t);
+  return c;
+}

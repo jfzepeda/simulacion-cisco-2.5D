@@ -1,6 +1,6 @@
 import { Container, Graphics } from 'pixi.js';
-import { GREEN, Hacker, INK, MONO, PC, RED, Server, Switch, User, badge, text } from '../engine/art.js';
-import { Pool, floatBadge, label, rev, say, setupIsland, term, via, wire } from './common.js';
+import { GREEN, Hacker, INK, PC, RED, Server, Switch, User, badge, text } from '../engine/art.js';
+import { Pool, floatBadge, ghost, label, rev, say, setupIsland, term, via, wire } from './common.js';
 
 const YELLOW = 0xf2b31d;
 const BLUE = 0x3d7bd9;
@@ -9,32 +9,13 @@ const TEAL = 0x0f7d67;
 const hex = () => Math.floor(Math.random() * 256).toString(16).toUpperCase().padStart(2, '0');
 const randMac = () => `${hex()}:${hex()}:${hex()}`;
 
-// Fantasma = equipo inventado con una MAC falsa.
-function ghost(mac) {
-  const c = new Container();
-  const g = new Graphics();
-  g.ellipse(0, 6, 13, 4).fill({ color: INK, alpha: 0.12 });
-  g.moveTo(-13, 0)
-    .lineTo(-13, -22)
-    .arc(0, -22, 13, Math.PI, 0)
-    .lineTo(13, 0)
-    .lineTo(8.5, -5)
-    .lineTo(4.3, 0)
-    .lineTo(0, -5)
-    .lineTo(-4.3, 0)
-    .lineTo(-8.5, -5)
-    .closePath()
-    .fill({ color: 0xa98bff, alpha: 0.9 });
-  g.circle(-4.8, -23, 3.4).fill(0xffffff);
-  g.circle(4.8, -23, 3.4).fill(0xffffff);
-  g.circle(-4, -22.5, 1.6).fill(INK);
-  g.circle(5.6, -22.5, 1.6).fill(INK);
-  const t = text(mac, { size: 9.5, color: 0x5b3fd0, weight: '700', font: MONO });
-  t.anchor.set(0.5, 0);
-  t.y = 8;
-  c.addChild(g, t);
-  return c;
-}
+// Para los logs: la escena muestra 3 bytes de cada MAC; aquí se completa a 6 (siempre igual para la misma MAC).
+const FULL = {};
+const full = (mac) => (FULL[mac] ??= `${mac}:${hex()}:${hex()}:${hex()}`.toLowerCase());
+const dotted = (m) => m.replaceAll(':', '').match(/.{4}/g).join('.');
+const cid = (m) => `01${m.replaceAll(':', '')}`.match(/.{1,4}/g).join('.'); // client-id de IOS: 01 + MAC
+const xid = () => `0x${Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, '0')}`;
+const SRV_MAC = 'aa:aa:aa:00:00:01';
 
 export default {
   id: 'dhcp',
@@ -44,6 +25,7 @@ export default {
   tag: 'Deja sin red a equipos nuevos',
   intro: 'El atacante pide direcciones IP con miles de MAC falsas hasta vaciar el servidor DHCP. Cuando llega un equipo real, ya no hay IP para él.',
   bounds: { x0: -520, x1: 730, y0: -110, y1: 565 },
+  logs: { filter: 'dhcp', capture: 'Captura en el puerto del servidor DHCP · 192.168.1.1', console: 'Servidor DHCP y switch (Cisco IOS)', mac: true },
 
   attackSteps: [
     { title: 'Así funciona DHCP', text: 'Un equipo nuevo pide IP en cuatro mensajes (DORA): <code>DISCOVER</code> → <code>OFFER</code> → <code>REQUEST</code> → <code>ACK</code>. El servidor le presta una dirección de su pool.' },
@@ -62,7 +44,7 @@ export default {
   ],
 
   create(ctx) {
-    const { d, fx, ui, world, labels } = ctx;
+    const { d, fx, ui, world, labels, log } = ctx;
     setupIsland(ctx, 11, 10, [[1, 1, 8, 9]], [
       ['tree', 9.2, 1.2, 1.1], ['tree', 10.2, 3.4], ['tree', 9.6, 8.6, 1.2], ['tree', 0.5, 0.6], ['bush', 8.8, 7.4], ['bush', 0.5, 9.4],
       ['rock', 10.3, 6.4], ['bush', 4.4, 9.5], ['tree', 10.3, 9.5, 0.9],
@@ -133,17 +115,45 @@ export default {
       meter.set(f / 24, `${f} / 24 libres`, '.100 – .123', f === 0 ? '#e5352b' : f < 8 ? '#e0a21b' : '#0f7d67');
     };
 
+    // Mensajes DHCP como los ve la captura y el debug del servidor.
+    function logDiscover(m, x) {
+      log.pkt('0.0.0.0', '255.255.255.255', m, 'DHCP', `DHCP Discover - Transaction ID ${x}`);
+      log.cli(`DHCPD: DHCPDISCOVER received from client ${cid(m)} on interface GigabitEthernet0/0.`);
+    }
+    function logOffer(m, x, ip) {
+      log.pkt('192.168.1.1', ip, SRV_MAC, 'DHCP', `DHCP Offer    - Transaction ID ${x}`);
+      log.cli(`DHCPD: Sending DHCPOFFER to client ${cid(m)} (${ip}).`);
+    }
+    function logRequestAck(m, x, ip) {
+      log.pkt('0.0.0.0', '255.255.255.255', m, 'DHCP', `DHCP Request  - Transaction ID ${x}`);
+      log.pkt('192.168.1.1', ip, SRV_MAC, 'DHCP', `DHCP ACK      - Transaction ID ${x}`);
+      log.cli(`DHCPD: assigned IP address ${ip} to client ${cid(m)}.`, 'ok');
+    }
+    function showPool() {
+      const leased = 24 - pool.free();
+      const next = pool.state.indexOf('free');
+      log.cli('Router# show ip dhcp pool', 'cmd');
+      log.cli('Pool LAN :\n Utilization mark (high/low)    : 100 / 0\n Total addresses                : 24');
+      log.cli(` Leased addresses               : ${leased}`, leased === 24 ? 'bad' : 'ok');
+      log.cli(` Current index        IP address range                    Leased addresses\n ${(next < 0 ? '0.0.0.0' : pool.ip(next)).padEnd(21)}192.168.1.100    - 192.168.1.123     ${leased}`);
+    }
+
     // DORA completo de un equipo legítimo.
     async function dora(dev, route, mac, name, port) {
       dev.setScreen('wait');
       const toSrv = rev(R.d);
+      const m = full(mac);
+      const x = xid();
       await send(route, { color: YELLOW, label: 'DISCOVER' });
       fx.ripple(swPoint, { color: YELLOW, rx: 110 });
       await send(toSrv, { color: YELLOW, label: 'DISCOVER' });
+      logDiscover(m, x);
       const i = pool.take('real');
       updateMeter();
+      logOffer(m, x, pool.ip(i));
       await send(via(R.d, rev(route)), { color: GREEN, label: `OFFER .${100 + i}` });
       await send(via(route, toSrv), { color: YELLOW, label: 'REQUEST' });
+      logRequestAck(m, x, pool.ip(i));
       await send(via(R.d, rev(route)), { color: GREEN, label: 'ACK' });
       await flyChip(pool.chipPos(i), dev.at(70), BLUE, `.${100 + i}`);
       L.push([[pool.ip(i), mac, name], 'good']);
@@ -160,6 +170,11 @@ export default {
       const i = pool.take('fake');
       if (i < 0) return;
       updateMeter();
+      const m = full(mac);
+      const x = xid();
+      logDiscover(m, x);
+      logOffer(m, x, pool.ip(i));
+      logRequestAck(m, x, pool.ip(i));
       L.push([[pool.ip(i), mac, 'falso'], 'bad']);
       showLeases();
       fx.burst(server.at(60), RED, 5, 18);
@@ -179,6 +194,8 @@ export default {
         showLeases();
         updateMeter();
         sw.setPort(PORT.p2, 0x3a4050);
+        log.cli('Router# debug ip dhcp server events', 'cmd');
+        log.cli('DHCP server event debugging is on');
         await d.wait(600);
         await dora(pc2, R.p2, '22:22:22', 'PC 2', PORT.p2);
         await d.wait(900);
@@ -215,6 +232,8 @@ export default {
         await Promise.all(jobs);
 
         ui.step(3);
+        showPool();
+        log.cli(`! ${total} préstamos a MACs que no existen: el pool está vacío`, 'note');
         warn = floatBadge(ctx, server, badge('warn', RED, 28), 14);
         fx.burst({ x: pool.c.x, y: pool.c.y + pool.h / 2 }, RED, 16, 90);
         await say(ctx, server, 'Pool agotado: 0 direcciones libres', { icon: 'warn', iconColor: RED, ms: 2400, dy: 40 });
@@ -227,10 +246,13 @@ export default {
         R.n = W.n.pts;
         label(ctx, newbie, 'Equipo nuevo', 'sin IP', 0x5b6785, 30);
         await d.wait(500);
+        const nx = xid();
         for (let r = 0; r < 2; r++) {
           newbie.setScreen('wait');
           await send(R.n, { color: YELLOW, label: 'DISCOVER' });
           await send(rev(R.d), { color: YELLOW, label: 'DISCOVER' });
+          logDiscover(full('33:33:33'), nx);
+          log.cli('! sin direcciones libres en el pool LAN: no se envía DHCPOFFER', 'bad');
           fx.burst(server.at(60), 0x8a8f9c, 6, 18);
           fx.float(server.at(server.h + 40), 'no hay IPs', { color: RED, size: 14 });
           await d.wait(800);
@@ -241,11 +263,13 @@ export default {
         newbie.setMood('sad');
         sw.setPort(PORT.n, 0xffb020);
         label(ctx, newbie, 'Equipo nuevo', '169.254.37.12 (APIPA)', RED, 30);
+        log.cli(`! el equipo ${full('33:33:33')} se autoasigna 169.254.37.12 (APIPA): sin red`, 'note');
         await say(ctx, newbie, 'Sin IP → sin red ni Internet', { icon: 'cross', iconColor: RED, ms: 2600 });
       },
 
       async defense() {
         ui.step(0);
+        log.cli('Switch(config)# ip dhcp snooping\nSwitch(config)# ip dhcp snooping vlan 10\nSwitch(config)# interface gi0/1\nSwitch(config-if)# ip dhcp snooping trust\nSwitch(config)# interface range fa0/1 - 24\nSwitch(config-if-range)# ip dhcp snooping limit rate 5', 'cmd');
         await term(ctx, sw, ['Switch(config)# ip dhcp snooping', 'Switch(config)# ip dhcp snooping vlan 10', 'Switch(config-if)# ip dhcp snooping trust', '   ! Gi0/1 → servidor DHCP', 'Switch(config-if)# ip dhcp snooping limit rate 5'], { title: 'Switch · Cisco IOS', hold: 900 });
         sw.setPort(PORT.d, 0x4d9dff);
         for (const p of [PORT.p1, PORT.p2, PORT.a, PORT.n]) sw.setPort(p, 0xffc53d);
@@ -254,6 +278,7 @@ export default {
         await d.wait(1600);
 
         ui.step(1);
+        log.cli('Switch(config-if-range)# switchport port-security\nSwitch(config-if-range)# switchport port-security maximum 2\nSwitch(config-if-range)# switchport port-security violation shutdown', 'cmd');
         await term(ctx, sw, ['Switch(config-if)# switchport port-security', 'Switch(config-if)# switchport port-security maximum 2', 'Switch(config-if)# switchport port-security violation shutdown'], { title: 'Switch · Cisco IOS', hold: 1000 });
         fx.float(sw.at(sw.h + 70), 'máx. 2 MAC por puerto', { color: 0x2f6fd6, size: 14, ms: 1600 });
         await d.wait(1200);
@@ -268,7 +293,20 @@ export default {
             await d.wait(500);
             continue;
           }
-          await send(R.a, { color: RED, label: randMac() });
+          const mac = randMac();
+          await send(R.a, { color: RED, label: mac });
+          if (k === 2) {
+            log.cli(
+              [
+                `%PORT_SECURITY-2-PSECURE_VIOLATION: Security violation occurred, caused by MAC address ${dotted(full(mac))} on port FastEthernet0/4.`,
+                '%PM-4-ERR_DISABLE: psecure-violation error detected on Fa0/4, putting Fa0/4 in err-disable state',
+                '%LINK-3-UPDOWN: Interface FastEthernet0/4, changed state to down',
+              ].join('\n'),
+              'bad',
+            );
+            log.cli('Switch# show port-security interface fa0/4', 'cmd');
+            log.cli('Port Security              : Enabled\nPort Status                : Secure-shutdown\nViolation Mode             : Shutdown\nMaximum MAC Addresses      : 2\nTotal MAC Addresses        : 2\nSecurity Violation Count   : 1');
+          }
           if (k < 2) {
             fx.float(swPoint, `MAC ${k + 1}/2`, { color: 0xb07d00, size: 14 });
             await d.wait(250);
@@ -282,6 +320,7 @@ export default {
         }
 
         ui.step(3);
+        log.cli('Router# clear ip dhcp binding *', 'cmd');
         await term(ctx, server, ['# clear ip dhcp binding *', 'préstamos falsos liberados'], { title: 'Servidor DHCP', hold: 600 });
         for (let i = 0; i < pool.n; i++) {
           if (pool.state[i] !== 'fake') continue;
@@ -291,6 +330,7 @@ export default {
         }
         L.splice(0, L.length, ...L.filter(([, cls]) => cls === 'good'));
         showLeases();
+        showPool();
         fx.kill(warn);
         await d.wait(900);
 

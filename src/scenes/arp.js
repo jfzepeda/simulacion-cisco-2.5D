@@ -4,6 +4,20 @@ import { floatBadge, label, rev, say, setupIsland, term, via, wire } from './com
 const BLUE = 0x3d7bd9;
 const YELLOW = 0xf2b31d;
 
+// Datos para los logs (la escena abrevia las MAC a 3 bytes).
+const MAC = { r: 'aa:aa:aa:00:00:01', v: 'bb:bb:bb:00:00:20', o: 'cc:cc:cc:00:00:30', a: 'ee:ee:ee:00:00:66' };
+const WEB = '203.0.113.80';
+const VIC = '192.168.1.20';
+const REQ = {
+  HTTP: 'GET / HTTP/1.1',
+  'POST /login': 'POST /login HTTP/1.1  (application/x-www-form-urlencoded)',
+  'GET /correo': 'GET /correo HTTP/1.1',
+  cookies: 'GET /perfil HTTP/1.1  Cookie: session=8f3a…',
+};
+const SAME = '   ← misma MAC';
+const winMac = (m) => m.replaceAll(':', '-');
+const ciscoMac = (m) => m.replaceAll(':', '').match(/.{4}/g).join('.');
+
 export default {
   id: 'arp',
   title: 'ARP spoofing',
@@ -12,6 +26,7 @@ export default {
   tag: 'Ataca la confidencialidad',
   intro: 'ARP no verifica quién responde. El atacante se hace pasar por el router y el tráfico de la víctima pasa por él.',
   bounds: { x0: -520, x1: 730, y0: -120, y1: 565 },
+  logs: { filter: 'arp || http || tls', capture: 'Captura en la víctima · 192.168.1.20 (eth0)', console: 'Víctima (Windows) · Router y switch (Cisco IOS)', mac: true },
 
   attackSteps: [
     { title: 'Red normal', text: 'La víctima navega: sus paquetes van al switch y de ahí al router (<code>192.168.1.1</code>), que los saca a Internet. Para eso guarda en su <b>tabla ARP</b> qué MAC tiene el router.' },
@@ -31,7 +46,7 @@ export default {
   ],
 
   create(ctx) {
-    const { d, fx, ui, world } = ctx;
+    const { d, fx, ui, world, log } = ctx;
     setupIsland(ctx, 11, 10, [[1, 1, 8, 9]], [
       ['tree', 9.2, 1.2, 1.1], ['tree', 10.2, 3.4], ['tree', 9.6, 8.6, 1.2], ['tree', 0.5, 0.6], ['bush', 8.8, 5.6], ['bush', 0.5, 9.4],
       ['rock', 10.3, 6.4], ['bush', 4.4, 9.5], ['tree', 10.3, 9.5, 0.9],
@@ -71,6 +86,9 @@ export default {
     // Viaje completo a Internet y de regreso (pasando por el atacante si mitm).
     async function browse(lbl = 'HTTP', mitm = false, inspect = null) {
       victim.setScreen('wait');
+      const tls = lbl === 'HTTPS';
+      if (tls) log.pkt(VIC, WEB, MAC.v, 'TLSv1.3', 'Application Data', 'tls');
+      else log.pkt(VIC, WEB, MAC.v, 'HTTP', REQ[lbl]);
       if (mitm) {
         await send(via(R.v, rev(R.a)), { color: BLUE, label: lbl });
         if (inspect) await inspect();
@@ -90,6 +108,10 @@ export default {
       } else {
         await send(rToV, { color: GREEN, label: 'resp' });
       }
+      // La respuesta llega con la MAC de quien la entregó: el router… o el atacante.
+      const by = mitm ? MAC.a : MAC.r;
+      if (tls) log.pkt(WEB, VIC, by, 'TLSv1.3', 'Application Data', 'tls');
+      else log.pkt(WEB, VIC, by, 'HTTP', lbl === 'POST /login' ? 'HTTP/1.1 302 Found' : 'HTTP/1.1 200 OK  (text/html)');
       victim.setScreen('ok');
       victim.setMood('happy');
     }
@@ -98,12 +120,31 @@ export default {
     async function arpRequest() {
       victim.setScreen('wait');
       const b = fx.bubble({ x: victim.top.x, y: victim.top.y - 8 }, '¿Quién tiene 192.168.1.1?\nAvisen a 192.168.1.20', { border: YELLOW, icon: 'globe', iconColor: YELLOW });
+      log.pkt(MAC.v, 'Broadcast', MAC.v, 'ARP', 'Who has 192.168.1.1? Tell 192.168.1.20');
       await send(R.v, { color: YELLOW, label: 'ARP ¿?' });
       fx.ripple(swPoint, { color: YELLOW, rx: 120 });
       fx.float(swPoint, 'broadcast', { color: 0xb07d00, size: 13 });
       await Promise.all([send(rev(R.r), { color: YELLOW, label: 'ARP ¿?' }), send(rev(R.o), { color: YELLOW, label: 'ARP ¿?' }), send(rev(R.a), { color: YELLOW, label: 'ARP ¿?' })]);
       fx.float(other.at(other.h + 10), 'no soy yo', { color: 0x5b6785, size: 12 });
       fx.fadeOut(b, 250);
+    }
+
+    // Tabla ARP de la víctima y del router, como en la consola.
+    function arpA(gw) {
+      const bad = gw === MAC.a;
+      log.cli('C:\\> arp -a', 'cmd');
+      log.cli('Interfaz: 192.168.1.20 --- 0xb\n  Dirección de Internet     Dirección física      Tipo');
+      log.cli(`  192.168.1.1               ${winMac(gw)}     dinámico${bad ? SAME : ''}`, bad ? 'bad' : 'ok');
+      log.cli(`  192.168.1.30              ${winMac(MAC.o)}     dinámico`);
+      log.cli(`  192.168.1.66              ${winMac(MAC.a)}     dinámico${bad ? SAME : ''}`, bad ? 'bad' : '');
+    }
+    function showIpArp(vic) {
+      const bad = vic === MAC.a;
+      log.cli('Router# show ip arp', 'cmd');
+      log.cli('Protocol  Address          Age (min)  Hardware Addr   Type   Interface');
+      log.cli(`Internet  192.168.1.1             -   ${ciscoMac(MAC.r)}  ARPA   Gi0/0`);
+      log.cli(`Internet  192.168.1.20            0   ${ciscoMac(vic)}  ARPA   Gi0/0${bad ? SAME : ''}`, bad ? 'bad' : '');
+      log.cli(`Internet  192.168.1.66            3   ${ciscoMac(MAC.a)}  ARPA   Gi0/0${bad ? SAME : ''}`, bad ? 'bad' : '');
     }
 
     let vTable;
@@ -115,6 +156,8 @@ export default {
         ui.step(0);
         vTable = ui.table('Tabla ARP · Víctima', ['IP', 'MAC', ''], [['192.168.1.1', 'AA:AA:AA', 'router']]);
         vTable.row(0, ['192.168.1.1', 'AA:AA:AA', 'router'], 'good');
+        arpA(MAC.r);
+        showIpArp(MAC.v);
         await d.wait(400);
         await browse();
         await d.wait(300);
@@ -123,19 +166,23 @@ export default {
 
         ui.step(1);
         vTable.row(0, ['192.168.1.1', '¿?', 'caducó'], '');
+        log.cli('! la entrada ARP de 192.168.1.1 caducó: la víctima pregunta por broadcast', 'note');
         await d.wait(700);
         await arpRequest();
         await d.wait(300);
 
         ui.step(2);
         await send(via(R.r, rev(R.v)), { color: GREEN, label: 'ARP' });
+        log.pkt(MAC.r, MAC.v, MAC.r, 'ARP', `192.168.1.1 is at ${MAC.r}`);
         vTable.row(0, ['192.168.1.1', 'AA:AA:AA', 'router'], 'good');
         fx.float(victim.at(victim.h + 10), 'router: AA:AA:AA', { color: GREEN, size: 12 });
         const t = term(ctx, hacker, ['$ arpspoof -i eth0 -t 192.168.1.20 192.168.1.1', '192.168.1.1 is-at EE:EE:EE', '192.168.1.1 is-at EE:EE:EE', '192.168.1.1 is-at EE:EE:EE'], { title: 'atacante', hold: 800 });
         await d.wait(1600);
         const spam = (async () => {
           for (let i = 0; i < 7; i++) {
-            send(via(R.a, rev(R.v)), { color: RED, label: 'ARP' });
+            send(via(R.a, rev(R.v)), { color: RED, label: 'ARP' }).then(() =>
+              log.pkt(MAC.a, MAC.v, MAC.a, 'ARP', `192.168.1.1 is at ${MAC.a} (duplicate use of 192.168.1.1 detected!)`, 'bad'),
+            );
             if (i % 2) send(via(R.a, rev(R.r)), { color: RED, label: 'ARP' });
             await d.wait(480);
           }
@@ -150,11 +197,15 @@ export default {
         rTable = ui.table('Tabla ARP · Router', ['IP', 'MAC', ''], [['192.168.1.20', 'EE:EE:EE', '¡atacante!']]);
         rTable.row(0, ['192.168.1.20', 'EE:EE:EE', '¡atacante!'], 'bad flash');
         marks.push(floatBadge(ctx, victim, badge('warn', RED, 26), 16), floatBadge(ctx, router, badge('warn', RED, 26), 14));
+        arpA(MAC.a);
+        showIpArp(MAC.a);
+        log.cli('! dos IPs comparten la MAC ee:ee:ee:00:00:66: la del atacante', 'note');
         await say(ctx, victim, 'ARP no verifica: acepta la última respuesta', { icon: 'warn', iconColor: RED, ms: 2600, dy: 44 });
 
         ui.step(4);
         const mitm = fx.link(victim.at(40), hacker.at(50), { color: RED, arc: 30, alpha: 0.5, dash: 8 });
         const mitm2 = fx.link(hacker.at(50), router.at(30), { color: RED, arc: 40, alpha: 0.5, dash: 8 });
+        log.cli('! las respuestas de 203.0.113.80 llegan con MAC origen ee:ee:ee:00:00:66: pasan por el atacante', 'note');
         await browse('POST /login', true, async () => {
           const eye = badge('eye', RED, 30);
           eye.position.set(hacker.top.x + 38, hacker.top.y - 6);
@@ -180,6 +231,18 @@ export default {
       async defense() {
         ui.step(0);
         await term(ctx, sw, ['Switch(config)# ip dhcp snooping', 'Switch(config)# ip dhcp snooping vlan 10', 'Switch(config-if)# ip arp inspection trust', '   ! Gi0/1 → router (confiable)'], { title: 'Switch · Cisco IOS', hold: 900 });
+        log.cli('Switch(config)# ip dhcp snooping\nSwitch(config)# ip dhcp snooping vlan 10\nSwitch(config)# interface gi0/1\nSwitch(config-if)# ip dhcp snooping trust\nSwitch(config-if)# ip arp inspection trust', 'cmd');
+        log.cli('Switch# show ip dhcp snooping binding', 'cmd');
+        log.cli(
+          [
+            'MacAddress          IpAddress        Lease(sec)  Type           VLAN  Interface',
+            '------------------  ---------------  ----------  -------------  ----  -----------',
+            `${MAC.v.toUpperCase()}   192.168.1.20     86211       dhcp-snooping   10   Fa0/2`,
+            `${MAC.o.toUpperCase()}   192.168.1.30     86190       dhcp-snooping   10   Fa0/3`,
+            `${MAC.a.toUpperCase()}   192.168.1.66     85977       dhcp-snooping   10   Fa0/4`,
+            'Total number of bindings: 3',
+          ].join('\n'),
+        );
         const bind = ui.table('Bindings · DHCP snooping', ['IP', 'MAC', 'Puerto'], [
           ['192.168.1.1', 'AA:AA:AA', 'Gi0/1 ✓'],
           ['192.168.1.20', 'BB:BB:BB', 'Fa0/2'],
@@ -192,6 +255,7 @@ export default {
         await d.wait(1500);
 
         ui.step(1);
+        log.cli('Switch(config)# ip arp inspection vlan 10', 'cmd');
         await term(ctx, sw, ['Switch(config)# ip arp inspection vlan 10'], { title: 'Switch · Cisco IOS', hold: 600 });
         floatBadge(ctx, sw, badge('shield', 0x2f6fd6, 32), 26);
         fx.float(sw.at(sw.h + 70), 'DAI activo', { color: 0x2f6fd6, size: 15, ms: 1600 });
@@ -202,6 +266,7 @@ export default {
         await d.wait(900);
         for (let i = 0; i < 3; i++) {
           await send(R.a, { color: RED, label: 'ARP' });
+          log.cli(`%SW_DAI-4-DHCP_SNOOPING_DENY: 1 Invalid ARPs (Res) on Fa0/4, vlan 10.([${ciscoMac(MAC.a)}/192.168.1.1/${ciscoMac(MAC.v)}/192.168.1.20])`, 'bad');
           fx.burst(swPoint, RED, 12, 36);
           fx.float(swPoint, 'DROP', { color: RED, size: 15, rise: 36 });
           if (i === 0) {
@@ -212,6 +277,9 @@ export default {
         await t;
         sw.setPort(PORT.a, 0xff3b30);
         W.a.g.alpha = 0.35;
+        log.cli('Switch# show ip arp inspection statistics vlan 10', 'cmd');
+        log.cli(' Vlan      Forwarded        Dropped     DHCP Drops      ACL Drops\n ----      ---------        -------     ----------      ---------\n   10              2              3              3              0');
+        log.cli('! el ARP falso nunca llega a la víctima: no aparece en su captura', 'note');
         await term(ctx, sw, ['%SW_DAI-4-DHCP_SNOOPING_DENY:', '1 Invalid ARP on Fa0/4', '(192.168.1.1 / EE:EE:EE)'], { title: 'log', color: 0xffb86b, hold: 1200 });
 
         ui.step(3);
@@ -220,6 +288,9 @@ export default {
         await send(R.r, { color: GREEN, label: 'ARP' });
         fx.float(swPoint, 'coincide ✓', { color: GREEN, size: 14 });
         await send(rev(R.v), { color: GREEN, label: 'ARP' });
+        log.pkt(MAC.r, MAC.v, MAC.r, 'ARP', `192.168.1.1 is at ${MAC.r}`);
+        arpA(MAC.r);
+        showIpArp(MAC.v);
         vTable.row(0, ['192.168.1.1', 'AA:AA:AA', 'router'], 'good');
         rTable.row(0, ['192.168.1.20', 'BB:BB:BB', 'víctima'], 'good');
         for (const m of marks) fx.fadeOut(m, 300);
@@ -228,6 +299,7 @@ export default {
 
         ui.step(4);
         say(ctx, hacker, 'No llega nada… 0 paquetes', { icon: 'cross', iconColor: RED, ms: 2400 });
+        log.cli('! las respuestas vuelven a llegar con la MAC del router (aa:aa:aa:00:00:01)', 'note');
         await browse('POST /login');
         await d.wait(300);
         const lock = badge('lock', GREEN, 26);
