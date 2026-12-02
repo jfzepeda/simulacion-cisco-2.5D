@@ -462,3 +462,46 @@ button.slide-card:focus-visible { outline: 3px solid var(--c); outline-offset: 3
 .cli .note { color: #c3a6ff; font-style: italic; }
 
 .logwin-status { padding: 4px 10px; border-top: 1px solid #d3d9e6; background: #f1f3f7; font-size: 11px; color: var(--muted); }
+
+/* ---------- Pantalla completa ---------- */
+.edge { display: none; }
+.fs { grid-template-columns: 1fr; }
+.fs .main { display: block; padding: 0; }
+.fs .viewport { position: fixed; inset: 0; border-radius: 0; box-shadow: none; }
+/* Cada flotante va a una esquina: el rombo del mapa no llega ahí. */
+.fs .topbar { position: fixed; top: 16px; left: 16px; right: 16px; z-index: 10; align-items: flex-start; pointer-events: none; }
+.fs .title-wrap,
+.fs .controls,
+.fs .narration {
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(20, 28, 56, 0.18);
+  pointer-events: auto;
+}
+.fs .title-wrap,
+.fs .controls { padding: 8px; border-radius: 999px; }
+.fs .title-wrap { padding-right: 18px; }
+.fs .narration { position: fixed; left: 16px; bottom: 16px; z-index: 10; width: min(560px, calc(100vw - 340px)); }
+.fs .widgets { top: 84px; }
+.fs .slide { padding-top: 90px; }
+.fs .cta { left: auto; right: 24px; bottom: 24px; transform: none; }
+
+/* Diapositivas: aparecen al dejar el cursor 300 ms en el borde izquierdo; se van al retirarlo. */
+.fs .edge { display: block; position: fixed; top: 0; bottom: 0; left: 0; z-index: 29; width: 12px; }
+.fs .sidebar {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 30;
+  width: 272px;
+  border-right: 0;
+  background: #fff;
+  box-shadow: 0 0 40px rgba(20, 28, 56, 0.25);
+  transform: translateX(-100%);
+  transition: transform 0.3s ease;
+}
+.fs .edge:hover + .sidebar { transition-delay: 0.3s; }
+.fs .edge:hover + .sidebar,
+.fs .sidebar:hover,
+.fs .sidebar:focus-within { transform: none; }
+.fs .nav-item { background: #fff; }

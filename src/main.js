@@ -184,6 +184,16 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => {
   if (e.code === 'Space') e.preventDefault();
 });
+// Pantalla completa: el mapa ocupa todo y el resto flota (estilos en `.fs`). Esc también sale.
+const btnFs = document.getElementById('btn-fs');
+btnFs.addEventListener('click', () =>
+  document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(),
+);
+document.addEventListener('fullscreenchange', () => {
+  const fs = !!document.fullscreenElement;
+  document.body.classList.toggle('fs', fs);
+  btnFs.setAttribute('aria-pressed', String(fs));
+});
 // Las tarjetas de la introducción abren su simulación.
 slideEl.addEventListener('click', (e) => {
   const id = e.target.closest('[data-go]')?.dataset.go;
