@@ -1,0 +1,53 @@
+# CLAUDE.md
+
+Simulación educativa en 2.5D (isométrica) de tres ataques de red: DDoS, ARP spoofing y DHCP starvation. Cada uno tiene un ataque y una defensa. Basada en la presentación `Tres ataques a una red.pdf` (paleta, textos y defensas salen de ahí).
+
+## Stack y comandos
+
+- Vite + PixiJS v8, JavaScript vanilla (ES modules), sin framework ni TypeScript.
+- Gestor de paquetes: **pnpm** (`pnpm-lock.yaml`). No uses npm ni yarn: crearían otro lockfile.
+- `pnpm app` (instala, levanta y abre el navegador) · `pnpm dev` · `pnpm build` · `pnpm preview`.
+- No hay tests ni linter. `pnpm build` es la verificación mínima de sintaxis; lo demás se verifica viendo la simulación.
+- Textos de UI, narración y comentarios en **español**.
+
+## Arquitectura
+
+- `src/main.js` carga una escena: destruye la anterior, crea un `Director` **nuevo por corrida**, arma las capas y llama a `scene.create(ctx)`. El flujo es: Iniciar → `attack()` → botón «Ver cómo se defiende» → `defense()` → «Repetir».
+- `src/ui.js` es todo lo HTML: pasos, narración, botones y widgets (`gauge`, `meter`, `table`). Los widgets se apilan arriba a la derecha del canvas.
+- `src/engine/` es el motor: `iso.js` (proyección), `art.js` (dibujo de equipos e íconos), `fx.js` (efectos), `director.js` (reloj).
+- `src/scenes/*.js` son los guiones; `common.js` reúne ayudas compartidas (`label`, `term`, `say`, `wire`, `via`, `rev`, `floatBadge`, `pill`, `Pool`, `captchaCard`).
+
+### Contrato de una escena
+
+```js
+export default {
+  id, title, icon /* 'bolt' | 'link' | 'db' */, color /* CSS */, tag, intro,
+  bounds: { x0, x1, y0, y1 },          // rectángulo del mundo que la cámara encuadra
+  attackSteps: [{ title, text }],       // text admite HTML (<code>, <b>, <i>)
+  defenseSteps: [{ title, text }],
+  create(ctx) { /* construye la escena */ return { async attack() {}, async defense() {} }; },
+};
+```
+
+- `ctx` = `{ d, fx, ui, ground, world, labels, fxLayer, zoom, focus, unfocus }`.
+- Cada `ui.step(i)` del guion debe corresponder al índice de `attackSteps` / `defenseSteps`.
+- Para agregar una escena: crea el archivo, impórtalo en `SCENES` de `main.js` y, si necesitas otro ícono en la barra lateral, agrégalo a `ICONS`.
+
+## Reglas que no son obvias
+
+- **Todo el tiempo pasa por el director** (`d.wait`, `d.anim`, `d.tween`, `d.every`, `d.loop`). Nunca uses `setTimeout`, `setInterval` ni `requestAnimationFrame`: se saltarían la pausa, la velocidad y el reinicio.
+- **Reiniciar no lanza errores.** El director descartado devuelve una promesa que nunca se resuelve (`HANG`), así que el guion viejo se queda detenido en su `await`. Por eso `main.js` compara `r !== run` después de cada `await`.
+- **Las tareas por cuadro deben revisar `destroyed`** y devolver `true` para terminar. Llamar `clear()` sobre un `Graphics` destruido truena en Pixi v8 (ejemplo: `Server.idle`).
+- **Coordenadas:** `P(x, y, z)` en `iso.js` convierte casillas (x, y) y altura en píxeles (z) a pantalla, con `TW=96`, `TH=48`. Cada equipo dibuja en coordenadas locales con origen en el centro de su casilla a nivel del suelo. Usa `dev.at(dz)` y `dev.top` para anclar efectos.
+- **Capas:** `ground` (isla, cables) → `world` (equipos, ordenados por `zIndex = gx + gy`) → `labels` (etiquetas, pool) → `fxLayer` (paquetes, globos, terminales). Para objetos largos el `zIndex` automático falla; asígnalo a mano (`Firewall` en `ddos.js` usa `12.9`).
+- **Caras visibles de una caja:** la izquierda es el plano `y = cte` (`quadY`) y la derecha el plano `x = cte` (`quadX`). Pantallas, puertos y LEDs van en la cara izquierda.
+- **Pixi v8:** `arc()` sin `moveTo()` antes traza una línea desde el origen; ya causó una línea suelta en el domo de DDoS.
+- **`bounds` deja margen a la derecha** para que los widgets no tapen la escena. Si mueves equipos hacia la esquina derecha de la isla, revisa que no queden bajo el velocímetro o las tablas, también en 1280×720.
+- **Cables por equipo con `wire()`**, para poder atenuarlos (`W.a.g.alpha`) cuando se apaga un puerto. Las rutas de paquetes se componen con `via(rutaA, rev(rutaB))`.
+- `main.js` espera a que carguen las fuentes (`document.fonts.load`) antes de iniciar Pixi; si se agrega una fuente nueva, súmala ahí.
+
+## Cómo verificar cambios visuales
+
+- Corre `pnpm dev` y recorre ataque y defensa completos de la escena tocada. Usa `?speed=3` para ir rápido.
+- Selectores útiles para automatizar (por ejemplo con puppeteer-core y el Chrome del sistema, que no está en las dependencias): `#cta button`, `.nav-item[data-id="ddos|arp|dhcp"]`, `#btn-pause`, `#btn-restart`.
+- Revisa que la consola no tenga errores, sobre todo al reiniciar o cambiar de escena a media corrida.

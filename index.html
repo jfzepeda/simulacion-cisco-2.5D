@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
+  <title>Tres ataques a una red · Simulación</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700;9..40,800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-kicker">Simulación</span>
+      <strong>Tres ataques<br />a una red</strong>
+    </div>
+    <nav id="attack-nav" aria-label="Ataques"></nav>
+    <p class="sidebar-note">Entorno controlado · con permiso · sin redes reales</p>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="title-wrap">
+        <span id="phase-chip" class="chip">Ataque</span>
+        <h1 id="scene-title">DDoS</h1>
+        <span id="scene-tag" class="tag"></span>
+      </div>
+      <div class="controls">
+        <button id="btn-pause" class="ctl" type="button" disabled>Pausa</button>
+        <button id="btn-restart" class="ctl" type="button">Reiniciar</button>
+      </div>
+    </header>
+
+    <section id="viewport" class="viewport">
+      <div id="widgets" class="widgets"></div>
+      <div id="cta" class="cta"></div>
+    </section>
+
+    <footer class="narration">
+      <ol id="stepper" class="stepper"></ol>
+      <div class="caption">
+        <span id="caption-num" class="caption-num">·</span>
+        <div>
+          <h2 id="caption-title">Listo para empezar</h2>
+          <p id="caption-text">Pulsa «Iniciar simulación» para ver el ataque paso a paso.</p>
+        </div>
+      </div>
+    </footer>
+  </main>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,145 @@
+import { Application, Container } from 'pixi.js';
+import { Director } from './engine/director.js';
+import { FX } from './engine/fx.js';
+import { ui } from './ui.js';
+import ddos from './scenes/ddos.js';
+import arp from './scenes/arp.js';
+import dhcp from './scenes/dhcp.js';
+
+const SCENES = [ddos, arp, dhcp];
+
+const ICONS = {
+  bolt: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  db: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
+};
+
+const viewport = document.getElementById('viewport');
+const nav = document.getElementById('attack-nav');
+const btnPause = document.getElementById('btn-pause');
+const btnRestart = document.getElementById('btn-restart');
+
+await Promise.all(['700 16px "DM Sans"', '800 16px "DM Sans"', '500 12px "JetBrains Mono"'].map((f) => document.fonts.load(f))).catch(() => {});
+
+const app = new Application();
+await app.init({
+  resizeTo: viewport,
+  antialias: true,
+  backgroundAlpha: 0,
+  resolution: Math.min(2, window.devicePixelRatio || 1),
+  autoDensity: true,
+});
+viewport.prepend(app.canvas);
+
+const cam = new Container();
+app.stage.addChild(cam);
+
+let scene = null;
+let dir = null;
+let run = null;
+
+// Encuadra los límites de la escena en el área visible (cada cuadro: barato y sigue al resize).
+app.ticker.add(() => {
+  if (!run) return;
+  const { x0, y0, x1, y1 } = scene.bounds;
+  const vw = app.screen.width;
+  const vh = app.screen.height;
+  cam.scale.set(Math.min(vw / (x1 - x0), vh / (y1 - y0)));
+  cam.pivot.set((x0 + x1) / 2, (y0 + y1) / 2);
+  cam.position.set(vw / 2, vh / 2);
+});
+
+function makeStage(bounds, d) {
+  const zoom = new Container();
+  const ground = new Container();
+  const world = new Container();
+  const labels = new Container();
+  const fxLayer = new Container();
+  world.sortableChildren = true;
+  zoom.addChild(ground, world, labels, fxLayer);
+  cam.addChild(zoom);
+
+  // Zoom de cámara: el punto p queda al centro con escala s.
+  const cx = (bounds.x0 + bounds.x1) / 2;
+  const cy = (bounds.y0 + bounds.y1) / 2;
+  const view = { s: 1, x: cx, y: cy };
+  const apply = () => {
+    zoom.scale.set(view.s);
+    zoom.position.set(cx - view.x * view.s, cy - view.y * view.s);
+  };
+  const focus = async (p, s = 1.6, ms = 1100) => {
+    await d.tween(view, { s, x: p.x, y: p.y }, ms);
+  };
+  const unfocus = (ms = 900) => d.tween(view, { s: 1, x: cx, y: cy }, ms);
+  d.every(apply);
+
+  return { zoom, ground, world, labels, fxLayer, focus, unfocus };
+}
+
+function load(sc, autostart = false) {
+  dir?.dispose();
+  for (const c of cam.removeChildren()) c.destroy({ children: true });
+  ui.clearWidgets();
+  ui.hideCta();
+
+  scene = sc;
+  ui.setScene(sc);
+  ui.setPhase('attack');
+  ui.setSteps(sc.attackSteps);
+  ui.idle('Listo para empezar', sc.intro);
+  for (const b of nav.children) b.setAttribute('aria-current', String(b.dataset.id === sc.id));
+  setPaused(false);
+  btnPause.disabled = true;
+
+  dir = new Director(app.ticker);
+  dir.speed = Number(new URLSearchParams(location.search).get('speed')) || 1;
+  const st = makeStage(sc.bounds, dir);
+  const ctx = { ...st, d: dir, fx: new FX(st.fxLayer, dir), ui };
+  run = { play: sc.create(ctx) };
+
+  if (autostart) startAttack();
+  else ui.cta('▶  Iniciar simulación', startAttack);
+}
+
+async function startAttack() {
+  const r = run;
+  ui.hideCta();
+  btnPause.disabled = false;
+  await r.play.attack();
+  if (r !== run) return;
+  ui.cta('Ver cómo se defiende  →', startDefense, 'defense');
+}
+
+async function startDefense() {
+  const r = run;
+  ui.hideCta();
+  ui.setPhase('defense');
+  ui.setSteps(scene.defenseSteps);
+  await r.play.defense();
+  if (r !== run) return;
+  btnPause.disabled = true;
+  ui.cta('↻  Repetir simulación', () => load(scene, true));
+}
+
+function setPaused(p) {
+  if (dir) dir.paused = p;
+  btnPause.textContent = p ? 'Continuar' : 'Pausa';
+  btnPause.setAttribute('aria-pressed', String(p));
+}
+
+btnPause.addEventListener('click', () => setPaused(!dir.paused));
+btnRestart.addEventListener('click', () => load(scene, true));
+
+for (const sc of SCENES) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'nav-item';
+  b.dataset.id = sc.id;
+  b.style.setProperty('--c', sc.color);
+  b.innerHTML = `<span class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[sc.icon]}</svg></span>
+    <span><span class="name">${sc.title}</span><span class="sub">${sc.tag}</span></span>`;
+  b.addEventListener('click', () => load(sc));
+  nav.append(b);
+}
+
+load(SCENES[0]);
