@@ -503,3 +503,7 @@ button.slide-card:focus-visible { outline: 3px solid var(--c); outline-offset: 3
 .fs .sidebar:hover,
 .fs .sidebar:focus-within { transform: none; }
 .fs .nav-item { background: #fff; }
+
+/* ---------- Diapositiva de cifras ---------- */
+.hook { display: grid; place-content: center; gap: 4vh; min-height: 80vh; }
+.hook-row { display: flex; align-items: center; justify-content: center; gap: 28px; font-size: clamp(64px, 12vw, 168px); font-weight: 800; letter-spacing: -0.04em; line-height: 1; }
