@@ -46,7 +46,9 @@ export const ui = {
     els.stepper.innerHTML = steps.map((s, i) => `<li title="${s.title}"><span class="n">${i + 1}</span><span class="t">${s.title}</span></li>`).join('');
   },
 
-  step(i) {
+  // Los guiones hacen `await ui.step(i)`: en modo paso a paso, gate() espera la barra espaciadora.
+  async step(i) {
+    if (i > 0) await this.gate?.();
     [...els.stepper.children].forEach((li, k) => {
       li.className = k < i ? 'done' : k === i ? 'active' : '';
     });

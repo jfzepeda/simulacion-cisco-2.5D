@@ -35,7 +35,7 @@ export default {
 - `ctx` = `{ d, fx, ui, log, ground, world, labels, fxLayer, zoom, focus, unfocus }`.
 - `log.pkt(origen, destino, macOrigen, protocolo, info, clase)` agrega una fila de Wireshark (clases: `tcp syn http arp dhcp tls bad`; por defecto el protocolo en minúsculas). `log.cli(texto, clase)` agrega líneas a la consola (`\n` separa líneas; clases: `cmd ok warn bad note`). El tiempo sale del director.
 - Diapositiva: `{ id, kind: 'slide', title, icon, color, tag, bounds, html, create(ctx) { return {}; } }`. Sus animaciones en bucle usan `d.loop` / `d.every`.
-- Cada `ui.step(i)` del guion debe corresponder al índice de `attackSteps` / `defenseSteps`.
+- Cada `ui.step(i)` del guion debe corresponder al índice de `attackSteps` / `defenseSteps`, y se llama **con `await`**: en modo paso a paso (el predeterminado) `ui.step(i>0)` espera la barra espaciadora o el botón «Siguiente paso» (`ui.gate` en `main.js`). Sin `await` el guion no se detiene.
 - Para agregar una escena: crea el archivo, impórtalo en `SCENES` de `main.js` y, si necesitas otro ícono en la barra lateral, agrégalo a `ICONS`.
 
 ## Reglas que no son obvias
@@ -56,5 +56,7 @@ export default {
 ## Cómo verificar cambios visuales
 
 - Corre `pnpm dev` y recorre ataque y defensa completos de la escena tocada. Usa `?speed=3` para ir rápido.
-- Selectores útiles para automatizar (por ejemplo con puppeteer-core y el Chrome del sistema, que no está en las dependencias): `#cta button`, `.nav-item[data-id="intro|ddos|arp|dhcp|outro"]`, `.slide-card[data-go]`, `#btn-pause`, `#btn-restart`, `#btn-logs`, `[data-tab="ws|cli"]`.
+- Selectores útiles para automatizar (por ejemplo con puppeteer-core y el Chrome del sistema, que no está en las dependencias): `#cta button`, `.nav-item[data-id="intro|ddos|arp|dhcp|outro"]`, `.slide-card[data-go]`, `#btn-pause`, `#btn-restart`, `#btn-logs`, `[data-tab="ws|cli"]`, `#btn-auto` (púlsalo para que la corrida avance sola; si no, cada paso espera la tecla Espacio).
+
+- La barra espaciadora hace clic en `#cta button` y se bloquea su efecto normal en botones enfocados (se usa Enter para ellos).
 - Revisa que la consola no tenga errores, sobre todo al reiniciar o cambiar de escena a media corrida.

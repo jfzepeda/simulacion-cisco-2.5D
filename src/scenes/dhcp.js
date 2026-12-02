@@ -187,7 +187,7 @@ export default {
 
     return {
       async attack() {
-        ui.step(0);
+        await ui.step(0);
         meter = ui.meter('IPs libres en el pool');
         leases = ui.table('Préstamos del servidor DHCP', ['IP', 'MAC', 'Equipo'], []);
         L.push([['192.168.1.100', '11:11:11', 'PC 1'], 'good']);
@@ -200,7 +200,7 @@ export default {
         await dora(pc2, R.p2, '22:22:22', 'PC 2', PORT.p2);
         await d.wait(900);
 
-        ui.step(1);
+        await ui.step(1);
         await term(ctx, hacker, ['$ yersinia dhcp -attack 1', 'DISCOVER con MAC aleatoria…', 'enviando sin parar'], { title: 'atacante', hold: 700 });
         for (const [dx, dy] of GHOST_AT) {
           const g = ghost(randMac());
@@ -218,7 +218,7 @@ export default {
         }
         await say(ctx, hacker, 'Cada MAC falsa parece un equipo distinto', { icon: 'bug', iconColor: 0x7a5cf0, ms: 2000 });
 
-        ui.step(2);
+        await ui.step(2);
         const total = pool.free();
         const jobs = [];
         for (let k = 0; k < total; k++) {
@@ -231,14 +231,14 @@ export default {
         }
         await Promise.all(jobs);
 
-        ui.step(3);
+        await ui.step(3);
         showPool();
         log.cli(`! ${total} préstamos a MACs que no existen: el pool está vacío`, 'note');
         warn = floatBadge(ctx, server, badge('warn', RED, 28), 14);
         fx.burst({ x: pool.c.x, y: pool.c.y + pool.h / 2 }, RED, 16, 90);
         await say(ctx, server, 'Pool agotado: 0 direcciones libres', { icon: 'warn', iconColor: RED, ms: 2400, dy: 40 });
 
-        ui.step(4);
+        await ui.step(4);
         world.addChild(newbie.c);
         newbie.c.scale.set(0.01);
         await d.anim(450, (t) => newbie.c.scale.set(Math.max(0.01, t)), 'back');
@@ -268,7 +268,7 @@ export default {
       },
 
       async defense() {
-        ui.step(0);
+        await ui.step(0);
         log.cli('Switch(config)# ip dhcp snooping\nSwitch(config)# ip dhcp snooping vlan 10\nSwitch(config)# interface gi0/1\nSwitch(config-if)# ip dhcp snooping trust\nSwitch(config)# interface range fa0/1 - 24\nSwitch(config-if-range)# ip dhcp snooping limit rate 5', 'cmd');
         await term(ctx, sw, ['Switch(config)# ip dhcp snooping', 'Switch(config)# ip dhcp snooping vlan 10', 'Switch(config-if)# ip dhcp snooping trust', '   ! Gi0/1 → servidor DHCP', 'Switch(config-if)# ip dhcp snooping limit rate 5'], { title: 'Switch · Cisco IOS', hold: 900 });
         sw.setPort(PORT.d, 0x4d9dff);
@@ -277,13 +277,13 @@ export default {
         fx.float(server.at(server.h + 40), 'puerto confiable', { color: TEAL, size: 13, ms: 1500 });
         await d.wait(1600);
 
-        ui.step(1);
+        await ui.step(1);
         log.cli('Switch(config-if-range)# switchport port-security\nSwitch(config-if-range)# switchport port-security maximum 2\nSwitch(config-if-range)# switchport port-security violation shutdown', 'cmd');
         await term(ctx, sw, ['Switch(config-if)# switchport port-security', 'Switch(config-if)# switchport port-security maximum 2', 'Switch(config-if)# switchport port-security violation shutdown'], { title: 'Switch · Cisco IOS', hold: 1000 });
         fx.float(sw.at(sw.h + 70), 'máx. 2 MAC por puerto', { color: 0x2f6fd6, size: 14, ms: 1600 });
         await d.wait(1200);
 
-        ui.step(2);
+        await ui.step(2);
         term(ctx, hacker, ['$ yersinia dhcp -attack 1', 'enviando…'], { title: 'atacante', hold: 400 });
         await d.wait(600);
         for (let k = 0; k < 5; k++) {
@@ -319,7 +319,7 @@ export default {
           await term(ctx, sw, ['%PORT_SECURITY-2-PSECURE_VIOLATION', 'Fa0/4 → err-disabled'], { title: 'log', color: 0xffb86b, hold: 900 });
         }
 
-        ui.step(3);
+        await ui.step(3);
         log.cli('Router# clear ip dhcp binding *', 'cmd');
         await term(ctx, server, ['# clear ip dhcp binding *', 'préstamos falsos liberados'], { title: 'Servidor DHCP', hold: 600 });
         for (let i = 0; i < pool.n; i++) {
@@ -334,7 +334,7 @@ export default {
         fx.kill(warn);
         await d.wait(900);
 
-        ui.step(4);
+        await ui.step(4);
         label(ctx, newbie, 'Equipo nuevo', 'pidiendo IP…', 0x5b6785, 30);
         await dora(newbie, R.n, '33:33:33', 'Equipo nuevo', PORT.n);
         await say(ctx, newbie, '¡Conectado!', { icon: 'check', iconColor: GREEN, ms: 2000 });

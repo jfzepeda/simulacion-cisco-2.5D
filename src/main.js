@@ -23,6 +23,7 @@ const viewport = document.getElementById('viewport');
 const nav = document.getElementById('attack-nav');
 const btnPause = document.getElementById('btn-pause');
 const btnRestart = document.getElementById('btn-restart');
+const btnAuto = document.getElementById('btn-auto');
 const slideEl = document.getElementById('slide');
 const narration = document.getElementById('narration');
 const chip = document.getElementById('phase-chip');
@@ -47,6 +48,22 @@ app.stage.addChild(cam);
 let scene = null;
 let dir = null;
 let run = null;
+let auto = false;
+let advance = null; // resuelve la espera del paso actual (modo paso a paso)
+
+// Paso a paso: antes de cada paso nuevo el guion espera la barra espaciadora (o el botón).
+// Al cambiar de escena se suelta `advance` sin llamarlo: el guion viejo se queda colgado, como con HANG.
+ui.gate = () =>
+  auto
+    ? null
+    : new Promise((resolve) => {
+        advance = () => {
+          advance = null;
+          ui.hideCta();
+          resolve();
+        };
+        ui.cta('Siguiente paso  →', advance);
+      });
 
 // Encuadra los límites de la escena en el área visible (cada cuadro: barato y sigue al resize).
 // En las diapositivas el texto ocupa la parte de arriba y la isla se encuadra debajo.
@@ -90,6 +107,7 @@ function makeStage(bounds, d) {
 
 function load(sc, autostart = false) {
   dir?.dispose();
+  advance = null;
   for (const c of cam.removeChildren()) c.destroy({ children: true });
   ui.clearWidgets();
   ui.hideCta();
@@ -106,6 +124,7 @@ function load(sc, autostart = false) {
   chip.hidden = slide;
   btnPause.hidden = slide;
   btnRestart.hidden = slide;
+  btnAuto.hidden = slide;
 
   dir = new Director(app.ticker);
   dir.speed = Number(new URLSearchParams(location.search).get('speed')) || 1;
@@ -151,6 +170,20 @@ function setPaused(p) {
 
 btnPause.addEventListener('click', () => setPaused(!dir.paused));
 btnRestart.addEventListener('click', () => load(scene, true));
+btnAuto.addEventListener('click', () => {
+  auto = !auto;
+  btnAuto.setAttribute('aria-pressed', String(auto));
+  if (auto) advance?.();
+});
+// Barra espaciadora = el botón principal de abajo (Iniciar, Siguiente paso, Ver cómo se defiende, Repetir).
+addEventListener('keydown', (e) => {
+  if (e.code !== 'Space') return;
+  e.preventDefault(); // que no active el botón enfocado ni haga scroll
+  if (!e.repeat) document.querySelector('#cta button')?.click();
+});
+addEventListener('keyup', (e) => {
+  if (e.code === 'Space') e.preventDefault();
+});
 // Las tarjetas de la introducción abren su simulación.
 slideEl.addEventListener('click', (e) => {
   const id = e.target.closest('[data-go]')?.dataset.go;

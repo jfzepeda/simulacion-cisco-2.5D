@@ -37,6 +37,8 @@ La carpeta `dist/` se puede subir tal cual a cualquier hosting estático.
 - **Iniciar simulación:** arranca el ataque. Abajo se ven los pasos numerados y la explicación de cada uno.
 - **Ver cómo se defiende →:** aparece al terminar el ataque y continúa con la defensa sobre la misma escena.
 - **Pausa / Continuar:** congela la animación, útil para explicar un paso con calma.
+- **Paso a paso (por defecto):** la simulación se detiene al terminar cada paso numerado. La **barra espaciadora** (o el botón «Siguiente paso») pasa al siguiente. La barra espaciadora también activa el botón principal de abajo: Iniciar, Ver cómo se defiende y Repetir.
+- **Automático:** con el botón encendido los pasos avanzan solos, sin esperar. Se puede encender o apagar en cualquier momento.
 - **Reiniciar:** vuelve a empezar el ataque desde cero.
 - **Mostrar logs:** abre una ventana flotante (se arrastra desde su barra y se redimensiona desde la esquina) con dos pestañas que se llenan en vivo:
   - **Wireshark:** la captura de paquetes. En DDoS, la ráfaga de `SYN` y `GET` de los bots; en ARP spoofing, las respuestas ARP falsas marcadas como IP duplicada; en DHCP starvation, un `DISCOVER` tras otro, cada uno con una MAC distinta.

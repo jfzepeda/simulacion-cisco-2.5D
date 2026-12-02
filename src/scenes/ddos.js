@@ -214,14 +214,14 @@ export default {
 
     return {
       async attack() {
-        ui.step(0);
+        await ui.step(0);
         await d.wait(500);
         await userRequest('ok');
         await d.wait(400);
         await userRequest('ok');
         await d.wait(900);
 
-        ui.step(1);
+        await ui.step(1);
         await term(ctx, hacker, ['$ ./propagar.sh 10.0.0.0/24', 'escaneando la red…', '6 equipos vulnerables'], { title: 'atacante', hold: 500 });
         for (const [i, b] of bots.entries()) {
           infect(b, i);
@@ -229,11 +229,11 @@ export default {
         }
         await d.wait(2300);
 
-        ui.step(2);
+        await ui.step(2);
         for (const b of bots) c2.push(fx.link(hacker.at(80), b.at(70), { color: RED, arc: 46, alpha: 0.55 }));
         await say(ctx, hacker, '6 bots en línea, esperando órdenes', { icon: 'bug', iconColor: RED, ms: 2600 });
 
-        ui.step(3);
+        await ui.step(3);
         const scan = term(ctx, hacker, ['$ nmap -p80,443 tienda.example', '80/tcp   open  http', '443/tcp  open  https', 'objetivo: 203.0.113.10'], { title: 'atacante', hold: 600 });
         await d.wait(900);
         for (const dp of [80, 443]) {
@@ -252,7 +252,7 @@ export default {
         await ctx.unfocus(900);
         fx.kill(scanLink);
 
-        ui.step(4);
+        await ui.step(4);
         await term(ctx, hacker, ['$ c2 attack 203.0.113.10', '    --flood http --hilos 500'], { title: 'C2', hold: 300 });
         fx.ripple(hacker.at(0), { rx: 170, color: RED });
         await Promise.all(
@@ -268,7 +268,7 @@ export default {
         );
         await d.wait(600);
 
-        ui.step(5);
+        await ui.step(5);
         fx.fadeOut(tgt, 400);
         S.rate = 5;
         let stage = -1;
@@ -304,11 +304,11 @@ export default {
         server.setAlarm(d, true);
         await say(ctx, server, '¡ALERTA! Saturado', { icon: 'warn', iconColor: RED, dy: 44, ms: 1700 });
 
-        ui.step(6);
+        await ui.step(6);
         await userRequest('fail');
         await d.wait(500);
 
-        ui.step(7);
+        await ui.step(7);
         gauge = ui.gauge('Factura cloud · por hora');
         gauge.set(0.04, money(12), '1 instancia');
         await d.wait(700);
@@ -336,7 +336,7 @@ export default {
         for (const r of replicas) r.setAlarm(d, true);
         await d.wait(1200);
 
-        ui.step(8);
+        await ui.step(8);
         gauge.set(1, money(9800), 'Límite de presupuesto alcanzado');
         log.cli('autoscaler: límite de presupuesto alcanzado ($9,800/h) · no se crean más instancias', 'bad');
         log.cli('kernel: Out of memory: Killed process 1312 (nginx) total-vm:2048000kB\nsystemd: nginx.service: Failed with result \'oom-kill\'.', 'bad');
@@ -359,7 +359,7 @@ export default {
       },
 
       async defense() {
-        ui.step(0);
+        await ui.step(0);
         const provider = new Cloud(9.4, 2.2, { z: 400, color: 0xffb547, under: 0xe58e1f, icon: 'shield', iconColor: 0xffffff });
         world.addChild(provider.c);
         provider.idle(d);
@@ -372,7 +372,7 @@ export default {
         await say(ctx, provider, 'Tráfico anómalo: 48 000 req/s desde 6 IPs', { icon: 'warn', iconColor: 0xe58e1f, ms: 2600, dy: 4 });
         marks.forEach((m) => fx.fadeOut(m, 300));
 
-        ui.step(1);
+        await ui.step(1);
         const wall = new Firewall(8, 3.5, 5);
         wall.c.zIndex = 12.9; // delante de los bots, detrás del servidor
         world.addChild(wall.c);
@@ -398,7 +398,7 @@ export default {
           cpu.set(`CPU ${Math.round(60 - t * 30)}%`, 0xb07d00);
         });
 
-        ui.step(2);
+        await ui.step(2);
         S.mode = 'ratelimit';
         log.cli('edge: limit_req zone=perip rate=10r/s · lo que excede → 429 Too Many Requests', 'ok');
         await say(ctx, provider, 'Máx. 10 req/s por IP → 429 Too Many Requests', { icon: 'bolt', iconColor: 0xe58e1f, ms: 3200, dy: 4 });
@@ -407,7 +407,7 @@ export default {
           cpu.set(`CPU ${Math.round(30 - t * 10)}%`, 0x1f7a4f);
         });
 
-        ui.step(3);
+        await ui.step(3);
         S.mode = 'captcha';
         log.cli('edge: modo bajo ataque · cada visitante resuelve un desafío antes de llegar al servidor', 'ok');
         const dome = new Graphics();
@@ -435,7 +435,7 @@ export default {
         await userRequest('ok');
         await d.wait(900);
 
-        ui.step(4);
+        await ui.step(4);
         gauge.set(0.04, money(14), '1 instancia · normal');
         log.cli('autoscaler: CPU 8% → scale-in a 1 instancia\n! servicio restablecido', 'ok');
         S.rate = 10;
